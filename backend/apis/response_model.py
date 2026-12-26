@@ -73,6 +73,7 @@ class PlacedOrderResponse(BaseModel):
     order_id: int
     status: OrderStatus
     total: int
+    still_in_cart: list[str]
 
 class TrackOrderResponse(BaseModel):
     order_id: int

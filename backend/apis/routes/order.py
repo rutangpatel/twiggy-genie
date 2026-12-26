@@ -9,6 +9,16 @@ from core.simulator import advance_orders
 
 order_router = APIRouter(tags = ["order"])
 
+async def still_in_cart(conn, user_id):
+    rows = await conn.fetch(
+        "SELECT r.id, r.name, string_agg(c.quantity || ' x ' || d.name, ', ' ORDER BY d.id) AS dishes \
+        FROM twiggy.cart c \
+        JOIN twiggy.restaurants r ON r.id = c.restaurant_id \
+        JOIN twiggy.dishes d ON d.id = c.dish_id \
+        WHERE c.user_id = $1 GROUP BY r.id, r.name ORDER BY r.id", user_id
+    )
+    return [f"{row['name']} ({row['id']}): {row['dishes']}" for row in rows]
+
 @order_router.post(
     "/preview",
     operation_id = "preview_order",
@@ -111,6 +121,8 @@ async def order_preview(order: Order = Order(), token = Depends(get_current_user
         "Leave confirm_above_2000 as false. If this order plus the user's orders from the last 5 minutes is above 2000 rupees, it is refused: "
         "tell the user the total, ask them again, and only after a second yes call again with the same confirmation_id "
         "and confirm_above_2000 = true. Sending the same confirmation_id twice returns the same order, so retrying is safe. "
+        "still_in_cart lists dishes from other restaurants that are NOT ordered yet. If it is not empty, "
+        "name them and ask the user whether to order them too; on a yes, preview that restaurant. "
         "If it says expired or cart changed, call preview_order again and ask the user again."
     )
 )
@@ -135,7 +147,7 @@ async def order_creation(order: PlaceOrder, token = Depends(get_current_user)):
                 WHERE confirmation_id = $1", order.confirmation_id
             )
             if existing:
-                return dict(existing)
+                return {**existing, "still_in_cart": await still_in_cart(conn, token["user_id"])}
 
             if not confirmation["is_valid"]:
                 raise HTTPException(
@@ -174,7 +186,8 @@ async def order_creation(order: PlaceOrder, token = Depends(get_current_user)):
                 token["user_id"], confirmation["restaurant_id"], confirmation["dishes"],
                 confirmation["total"], order.confirmation_id
             )
-    return dict(final_order)
+            remaining = await still_in_cart(conn, token["user_id"])
+    return {**final_order, "still_in_cart": remaining}
 
 @order_router.get(
     "/{order_id}",

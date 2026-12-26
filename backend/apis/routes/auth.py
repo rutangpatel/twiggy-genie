@@ -3,7 +3,7 @@ from jose import jwt, JWTError
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from asyncpg import UniqueViolationError
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from apis.schema import SignupModel, LoginModel
@@ -14,17 +14,30 @@ from database_config.database import get_pool
 auth_router = APIRouter(tags = ["auth"])
 password_hasher = PasswordHasher()
 token_algorithm = "HS256"
-bearer = HTTPBearer()
+token_lifetime = timedelta(hours = 24)
+bearer = HTTPBearer(auto_error = False)
+cookie = {"key": "token", "path": "/api", "httponly": True, "secure": True, "samesite": "strict"}
 
 def create_access_token(id):
-    expiry_delta = timedelta(hours = 24)
-    expires = datetime.now(timezone.utc) + expiry_delta
+    expires = datetime.now(timezone.utc) + token_lifetime
     encode = {"user_id": id, "exp": expires}
     return jwt.encode(encode, algorithm = token_algorithm, key = setting.SECRET_KEY)
 
-async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+def start_session(response, id):
+    token = create_access_token(id)
+    response.set_cookie(value = token, max_age = int(token_lifetime.total_seconds()), **cookie)
+    return {"token": token}
+
+async def get_current_user(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    # MCP clients send a bearer token, the web app sends the cookie
+    token = credentials.credentials if credentials else request.cookies.get(cookie["key"])
+    if token is None:
+        raise HTTPException(
+            status_code = 401,
+            detail = "Not authenticated",
+            headers = {"WWW-Authenticate": "Bearer"}
+        )
     try:
-        token = credentials.credentials
         payload = jwt.decode(token, setting.SECRET_KEY, algorithms = [token_algorithm])
         user_id: int = payload.get("user_id")
         if user_id is None:
@@ -40,7 +53,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(b
         )
 
 @auth_router.post("/signup")
-async def signup(user: SignupModel):
+async def signup(user: SignupModel, response: Response):
     hash_password = await run_in_threadpool(password_hasher.hash, user.password)
     try:
         async with get_pool().acquire() as conn:
@@ -58,10 +71,10 @@ async def signup(user: SignupModel):
             status_code = 409,
             detail = "Email already registered"
         )
-    return {"token": create_access_token(id)}
+    return start_session(response, id)
 
 @auth_router.post("/login")
-async def login(user: LoginModel):
+async def login(user: LoginModel, response: Response):
     async with get_pool().acquire() as conn:
         fetched_val = await conn.fetchrow(
             "SELECT id, password FROM twiggy.users \
@@ -79,4 +92,9 @@ async def login(user: LoginModel):
             status_code = 401,
             detail = "Invalid email or password"
         )
-    return {"token": create_access_token(fetched_val["id"])}
+    return start_session(response, fetched_val["id"])
+
+@auth_router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie(**cookie)
+    return {"session": "ended"}
