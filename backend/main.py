@@ -21,6 +21,7 @@ async def lifespan(app: FastAPI):
     try:
         async with AsyncConnectionPool(
             setting.DATABASE_URL, min_size = 0, max_size = 5,
+            check = AsyncConnectionPool.check_connection,
             kwargs = {"autocommit": True, "prepare_threshold": None, "row_factory": dict_row}
         ) as pool:
             app.state.checkpointer = AsyncPostgresSaver(pool)
