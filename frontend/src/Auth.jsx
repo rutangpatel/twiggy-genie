@@ -7,7 +7,7 @@ const ALLERGENS = {
   peanut: 'Peanut', tree_nut: 'Tree nut', dairy: 'Dairy', gluten: 'Gluten', egg: 'Egg', soy: 'Soy', shellfish: 'Shellfish'
 }
 
-export default function Auth({ onToken }) {
+export default function Auth({ onSignedIn }) {
   const [isSignup, setIsSignup] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -23,8 +23,8 @@ export default function Auth({ onToken }) {
     setBusy(true)
     setError('')
     try {
-      const response = await request(isSignup ? '/auth/signup' : '/auth/login', { method: 'POST', body })
-      onToken((await response.json()).token)
+      await request(isSignup ? '/auth/signup' : '/auth/login', { method: 'POST', body })
+      await onSignedIn()
     } catch (error) {
       setError(error.message)
       setBusy(false)

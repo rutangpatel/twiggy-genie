@@ -4,14 +4,12 @@ function errorText(detail) {
   return 'Could not reach Twiggy. Please try again.'
 }
 
-export async function request(path, { method = 'GET', token, body, signal } = {}) {
+/** The browser adds the HttpOnly session cookie by itself; this code never sees the token. */
+export async function request(path, { method = 'GET', body, signal } = {}) {
   const response = await fetch(`/api${path}`, {
     method,
     signal,
-    headers: {
-      ...(body && { 'Content-Type': 'application/json' }),
-      ...(token && { Authorization: `Bearer ${token}` })
-    },
+    headers: body && { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body)
   })
   if (!response.ok) {

@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import Icon from './Icon.jsx'
 
-export default function Cart({ items, error, setError, call, busy, onChange }) {
+export default function Cart({ open, items, error, setError, call, busy, onChange }) {
   const [saving, setSaving] = useState(false)
-  const count = items.reduce((sum, item) => sum + item.quantity, 0)
   const restaurants = Map.groupBy(items, (item) => item.restaurant_name)
 
   async function setQuantity({ dish_id }, quantity) {
@@ -20,11 +18,11 @@ export default function Cart({ items, error, setError, call, busy, onChange }) {
   }
 
   return (
-    <details className="cart" open={matchMedia('(min-width: 56rem)').matches}>
-      <summary><Icon name="cart" /><h2 className="sr-only">Cart</h2><span className="count" key={count}>{count}</span></summary>
+    <aside id="cart" className="cart" aria-label="Cart" inert={!open}>
       <div className="cart-body">
+        <h2>Cart</h2>
         {error && <p className="form-error" role="alert">{error}</p>}
-        {!count && !error && <p className="muted">Nothing here yet. Dishes show up as Genie adds them.</p>}
+        {!items.length && !error && <p className="muted">Nothing here yet. Dishes show up as Genie adds them.</p>}
         {[...restaurants].map(([restaurant, dishes]) => (
           <section key={restaurant}>
             <h3 className="label">{restaurant}</h3>
@@ -48,8 +46,8 @@ export default function Cart({ items, error, setError, call, busy, onChange }) {
             </ul>
           </section>
         ))}
-        {count > 0 && <p className="muted">Ask Genie to order when you’re ready. You’ll see the total first.</p>}
+        {items.length > 0 && <p className="muted">Ask Genie to order when you’re ready. You’ll see the total first.</p>}
       </div>
-    </details>
+    </aside>
   )
 }

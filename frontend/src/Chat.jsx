@@ -133,8 +133,12 @@ export default function Chat({ chatId, call, busy, setBusy, cart, onCartChange }
 
       <form className="composer" onSubmit={submit}>
         <label className="sr-only" htmlFor="prompt">Message Genie</label>
-        <textarea id="prompt" name="prompt" rows={1} maxLength={2000} required placeholder="Message Genie" onKeyDown={submitOnEnter} />
-        <button className="primary icon-button" disabled={busy} aria-label="Send"><Icon name="send" /></button>
+        <div className="query">
+          <textarea id="prompt" name="prompt" rows={1} maxLength={2000} required placeholder="Message Genie" onKeyDown={submitOnEnter} />
+          <button className="primary icon-button" disabled={busy} aria-label={busy ? 'Sending' : 'Send'}>
+            {busy ? <span className="loader" /> : <Icon name="send" />}
+          </button>
+        </div>
       </form>
     </main>
   )
